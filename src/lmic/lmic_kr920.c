@@ -299,7 +299,7 @@ void LMICkr920_updateTx(ostime_t txbeg) {
         }
         band->avail = txbeg + airtime * band->txcap;
         if (LMIC.globalDutyRate != 0)
-                LMIC.globalDutyAvail = txbeg + (airtime << LMIC.globalDutyRate);
+                LMIC.globalDutyAvail = txbeg + LMICcore_globalDutyDelay(airtime);
 }
 
 //

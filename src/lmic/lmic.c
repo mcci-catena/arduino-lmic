@@ -334,6 +334,20 @@ ostime_t LMICcore_rndDelay (u1_t secSpan) {
     return delay;
 }
 
+// The wait after a transmission of airtime ticks, at the duty-cycle rate the
+// network asked for: airtime * 2^globalDutyRate. LMIC.globalDutyAvail is
+// compared by signed difference, so a wait must stay below 2^31 ticks (9.5
+// hours at 16 us per tick). A longer one, which takes rate 15 and a slow data
+// rate, is cut to 10 minutes less than that; the margin allows for a txbeg
+// that is earlier than the one the wait was counted from.
+ostime_t LMICcore_globalDutyDelay (ostime_t airtime) {
+    ostime_t const maxDelay = (ostime_t)0x7FFFFFFF - sec2osticks(10 * 60);
+
+    if( airtime > (maxDelay >> LMIC.globalDutyRate) )
+        return maxDelay;
+    return airtime << LMIC.globalDutyRate;
+}
+
 // delay reftime ticks, plus a random interval in [0..secSpan).
 static void txDelay (ostime_t reftime, u1_t secSpan) {
     if (secSpan != 0)
