@@ -50,14 +50,15 @@ int main(void) {
 	CHECK(us2osticksCeil(43) >= us2osticks(43));
 	CHECK(ms2osticksRound(1) >= ms2osticks(1) && ms2osticksRound(1) <= ms2osticksCeil(1));
 
-	/* round trips: converting back never gains, and loses at most one tick.
+	/* round trips: converting back never gains. Each conversion rounds down,
+	   so a round trip loses less than one tick plus one microsecond.
 	   The tick loss is real when a tick is not a whole number of
 	   microseconds (32768: 30.518 us); nothing in the core does this. */
 	for (long us = 1; us <= 20000000; us = us * 3 + 7) {
 		ostime_t const t = us2osticks(us);
 		long const back = osticks2us(t);
 		CHECK(back <= us);
-		CHECK(us - back < 1000000 / rate + 1);	/* lost less than one tick */
+		CHECK(us - back <= 1000000 / rate + 1);	/* within one tick and 1 us */
 		CHECK(us2osticks(back) <= t && t - us2osticks(back) <= 1);
 	}
 	for (long ms = 1; ms <= 3600000; ms = ms * 3 + 1) {
