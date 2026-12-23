@@ -49,9 +49,12 @@ INCS := -I. -I$(TOP)/src/lmic -I$(TOP)/src/hal -I$(TOP)/src -I$(TOP)/src/aes -I$
 # every object that depends on it, not only the core.
 DEPFLAGS := -MMD -MP
 
+# stop a test when the core indexes an array outside its bounds.
+SANFLAGS := -fsanitize=bounds -fno-sanitize-recover=bounds
+
 # the core is compiled quietly; the tests and stubs with warnings on.
-CORE_CFLAGS := -std=gnu11 -g -O0 -w $(DEPFLAGS) $(DEFS) $(INCS)
-CORE_CXXFLAGS := -std=gnu++11 -g -O0 -w $(DEPFLAGS) $(DEFS) $(INCS)
+CORE_CFLAGS := -std=gnu11 -g -O0 -w $(SANFLAGS) $(DEPFLAGS) $(DEFS) $(INCS)
+CORE_CXXFLAGS := -std=gnu++11 -g -O0 -w $(SANFLAGS) $(DEPFLAGS) $(DEFS) $(INCS)
 TEST_CFLAGS := -std=gnu11 -g -O0 -Wall -Wextra $(DEPFLAGS) $(DEFS) $(INCS)
 
 CORE_C := $(wildcard $(TOP)/src/lmic/*.c) $(wildcard $(TOP)/src/aes/*.c) $(shell find $(TOP)/src/se -name '*.c')
@@ -60,7 +63,7 @@ CORE_CXX := $(TOP)/src/aes/ideetron/AES-128_V10.cpp
 CORE_OBJS := $(patsubst $(TOP)/%.c,$(BUILD)/core/%.o,$(CORE_C)) \
              $(patsubst $(TOP)/%.cpp,$(BUILD)/core/%.o,$(CORE_CXX))
 
-TESTS := test_session_state test_adr_ack_limits test_join_backoff test_devnonce test_join_longrun test_downlink test_accessors
+TESTS := test_session_state test_adr_ack_limits test_join_backoff test_devnonce test_join_longrun test_downlink test_accessors test_duty_cycle
 TEST_BINS := $(patsubst %,$(BUILD)/%,$(TESTS))
 
 .PHONY: all test all-regions clean
@@ -90,7 +93,7 @@ $(BUILD)/%.o: %.c hal_stub.h
 	$(CC) $(TEST_CFLAGS) -c $< -o $@
 
 $(BUILD)/%: $(BUILD)/%.o $(BUILD)/hal_stub.o $(CORE_OBJS)
-	$(CXX) $^ -o $@
+	$(CXX) $(SANFLAGS) $^ -o $@
 
 clean:
 	rm -rf build
