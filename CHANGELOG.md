@@ -6,6 +6,9 @@ LoRaWAN fixes.
 
 - DutyCycleReq: rates 14 and 15 no longer overflow the wait between uplinks after a long frame at SF11 or SF12. The wait is now at most 10 minutes less than 2^31 OS ticks, about 9.4 hours at the default tick; [doc/timing.md](doc/timing.md#the-longest-wait-for-dutycyclereq) says when that matters ([#1203](https://github.com/mcci-catena/arduino-lmic/issues/1203)).
 - An uplink queued after a long idle time is no longer held for hours. Before, at the default tick, an uplink queued after 10 to 19 hours of idle time waited up to 9 hours; and in EU868 and AS923 the first uplink after `LMIC_reset()` waited 8 hours if it was queued more than 93 minutes after the reset ([#1206](https://github.com/mcci-catena/arduino-lmic/issues/1206)).
+- Class C: `LMIC_enableClassC(1)` while Class C is on no longer turns it off, and `LMIC_enableClassC(0)` turns it off and stops the receiver. Before, the first turned Class C off and the second left it on. A Class C downlink that arrives just after either call is no longer dropped ([#1210](https://github.com/mcci-catena/arduino-lmic/issues/1210)).
+- Class C: an uplink that starts from a receive handler is no longer canceled. Before, a sketch that called `LMIC_setTxData2()` from `EV_RXCOMPLETE` after a Class C downlink got `EV_TXSTART` and then nothing more, and the LMIC sent no further uplinks; a confirmed uplink answered in RX1 by a frame without ACK did the same about once in 150 times ([#1211](https://github.com/mcci-catena/arduino-lmic/issues/1211)).
+- Class C: the receiver listens again after an uplink is abandoned because it is too long for the data rate. Before, it stayed off until the next uplink.
 - A frame of 1 to 3 bytes in a join window no longer makes the LMIC read before the start of `LMIC.frame`. The bytes read were not used ([#1204](https://github.com/mcci-catena/arduino-lmic/issues/1204)).
 
 ## v6.1.0

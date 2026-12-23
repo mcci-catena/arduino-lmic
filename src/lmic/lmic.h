@@ -719,6 +719,7 @@ typedef struct lmic_class_c_s lmic_class_c_t;
 ///
 struct lmic_class_c_s {
     osjob_t                 job;        ///< the job for API requests
+    osjob_t                 rxJob;      ///< the radio's completion job for the class C receive
     lmic_class_c_flags_t    flags;      ///< the state flags
     lmic_class_c_requests_t requests;   ///< the request flags
     u1_t                    frame[MAX_LEN_FRAME];

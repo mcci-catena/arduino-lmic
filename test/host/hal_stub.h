@@ -48,6 +48,18 @@ u4_t hal_stub_radioTicksUntilEvent(void);
 ///	bytes) instead of timing out: the first \p nSkip receives time out,
 ///	the next one delivers the frame. Each call arms one frame.
 void hal_stub_setRxFrame(const u1_t *pFrame, unsigned nFrame, int nSkip);
+
+/// \brief make an armed frame (hal_stub_setRxFrame()) end \p ticks after its
+///	receive starts, as a frame with real airtime does. 0 (the default)
+///	ends it after the stub's short receive timeout.
+void hal_stub_setRxFrameTicks(u4_t ticks);
+
+/// \brief is the radio in LoRa continuous receive (Class C)?
+bit_t hal_stub_isRxContinuous(void);
+
+/// \brief deliver a frame now to a radio in LoRa continuous receive.
+///	Returns 0, and delivers nothing, if the radio isn't in that mode.
+bit_t hal_stub_deliverRxContinuous(const u1_t *pFrame, unsigned nFrame);
 #define HAL_STUB_RADIO_IDLE	UINT32_C(0xFFFFFFFF)
 
 /// \brief run the LMIC scheduler until \p untilTick (an os time), moving

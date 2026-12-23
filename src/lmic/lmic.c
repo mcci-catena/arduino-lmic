@@ -1500,6 +1500,20 @@ static void setupRx2 (void) {
 static void setupRxClassC (void) {
 #if LMIC_ENABLE_class_c
     if (LMIC.classC.flags.f.fEnabled) {
+        // some callers get here after code that may have started a transmit
+        // (a retry, or an uplink queued from an event handler). Leave the
+        // transmit alone: a request now would cancel it and its completion
+        // job (#1211). updataDone() starts the receive when it finishes.
+        if ((LMIC.radio.state & (LMIC_RADIO_EV_TXSTART | LMIC_RADIO_EV_TXDONE)) == LMIC_RADIO_EV_TXSTART)
+            return;
+        // the radio has finished a class C receive that processRxCDnData()
+        // has not yet taken; starting the receiver again would discard the
+        // frame (#1210). Any other radio request sets pFrame to LMIC.frame.
+        if (LMIC.classC.flags.f.fRx2Active &&
+            LMIC.radio.pFrame == LMIC.classC.frame &&
+            (LMIC.radio.state & LMIC_RADIO_EV_RXDONE) != 0)
+            return;
+        LMIC.classC.flags.f.fRx2Active = 1;
         initTxrxFlags(__func__, LMIC_txrxFlags_setClassC(0));
         LMIC.radio.freq = LMIC.dn2Freq;
         LMIC.radio.pFrame = LMIC.classC.frame;
@@ -1511,8 +1525,8 @@ static void setupRxClassC (void) {
         if (LMIC.noRXIQinversion) {
             LMIC.radio.flags |= LMIC_RADIO_FLAGS_NO_RX_IQ_INVERSION;
         }
-        os_setIdleJobFunction(&LMIC.classC.job, processRxCDnData);
-        os_radio_v2(RADIO_RXON_C, &LMIC.classC.job);
+        os_setIdleJobFunction(&LMIC.classC.rxJob, processRxCDnData);
+        os_radio_v2(RADIO_RXON_C, &LMIC.classC.rxJob);
     }
 #endif // LMIC_ENABLE_class_c
 }
@@ -1901,6 +1915,9 @@ static void processRx1DnData (xref2osjob_t osjob) {
 #if LMIC_ENABLE_class_c
 static void processRxCDnData (xref2osjob_t osjob) {
     LMIC_API_PARAMETER(osjob);
+
+    // the frame is ours now; setupRxClassC() may start the receiver again.
+    LMIC.classC.flags.f.fRx2Active = 0;
 
     // copy received data from Class C buffer to main frame
     LMIC.dataLen = LMIC.radio.dataLen;
@@ -2918,6 +2935,9 @@ static void engineUpdate_inner (void) {
                     LMIC.opmode &= ~(OP_POLL|OP_RNDTX|OP_TXDATA|OP_TXRXPEND);
                     LMIC.dataBeg = LMIC.dataLen = 0;
                     reportEventNoUpdate(EV_TXCOMPLETE);
+                    // nothing was sent, so no receive window follows to
+                    // start the class C receiver again.
+                    setupRxClassC();
                     return;
                 }
                 os_setIdleJobFunction(&LMIC.osjob, FUNC_ADDR(updataDone));
@@ -3604,9 +3624,12 @@ static void externalRequestCb(osjob_t *pJob) {
         LMIC.classC.requests.f.fStateChangeRq = 0;
 
         // we can always disable
-        if (targetState == LMIC.classC.flags.f.fEnabled) {
+        if (! targetState) {
             LMIC.classC.flags.f.fEnabled = 0;
             LMICOS_logEventUint32("disable class C", LMIC.opmode);
+            // if the radio is listening for class C, stop it.
+            if (LMIC.radio.pRadioDoneJob == &LMIC.classC.rxJob)
+                os_radio(RADIO_RST);
         }
 
         // but if class B is enabled, or if we're shut down, we can't enable class C
