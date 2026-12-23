@@ -49,9 +49,12 @@ INCS := -I. -I$(TOP)/src/lmic -I$(TOP)/src/hal -I$(TOP)/src -I$(TOP)/src/aes -I$
 # every object that depends on it, not only the core.
 DEPFLAGS := -MMD -MP
 
+# stop a test when the core indexes an array outside its bounds.
+SANFLAGS := -fsanitize=bounds -fno-sanitize-recover=bounds
+
 # the core is compiled quietly; the tests and stubs with warnings on.
-CORE_CFLAGS := -std=gnu11 -g -O0 -w $(DEPFLAGS) $(DEFS) $(INCS)
-CORE_CXXFLAGS := -std=gnu++11 -g -O0 -w $(DEPFLAGS) $(DEFS) $(INCS)
+CORE_CFLAGS := -std=gnu11 -g -O0 -w $(SANFLAGS) $(DEPFLAGS) $(DEFS) $(INCS)
+CORE_CXXFLAGS := -std=gnu++11 -g -O0 -w $(SANFLAGS) $(DEPFLAGS) $(DEFS) $(INCS)
 TEST_CFLAGS := -std=gnu11 -g -O0 -Wall -Wextra $(DEPFLAGS) $(DEFS) $(INCS)
 
 CORE_C := $(wildcard $(TOP)/src/lmic/*.c) $(wildcard $(TOP)/src/aes/*.c) $(shell find $(TOP)/src/se -name '*.c')
@@ -90,7 +93,7 @@ $(BUILD)/%.o: %.c hal_stub.h
 	$(CC) $(TEST_CFLAGS) -c $< -o $@
 
 $(BUILD)/%: $(BUILD)/%.o $(BUILD)/hal_stub.o $(CORE_OBJS)
-	$(CXX) $^ -o $@
+	$(CXX) $(SANFLAGS) $^ -o $@
 
 clean:
 	rm -rf build

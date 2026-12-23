@@ -7,7 +7,8 @@ Function:
 	for the receive data rate (compliance test 5.9.d), LinkADRReq at
 	the end of FOpts followed by FPort 3, and the compliance downlink
 	counter for frames with FPort 0 or no FPort. Also checks the AS923
-	DR2 uplink limit, next to the downlink limits.
+	DR2 uplink limit, next to the downlink limits, and a frame too short
+	to hold a MIC in the join window.
 
 Copyright and License:
 	See LICENSE file accompanying this project.
@@ -74,7 +75,7 @@ static volatile int s_txComplete;
 
 static void onEvent_(void *pUserData, ev_t ev) {
 	LMIC_UNREFERENCED_PARAMETER(pUserData);
-	if (ev == EV_TXCOMPLETE)
+	if (ev == EV_TXCOMPLETE || ev == EV_JOIN_TXCOMPLETE)
 		s_txComplete = 1;
 }
 
@@ -271,12 +272,36 @@ static void testLinkAdr(void) {
 #endif
 }
 
+#if !defined(DISABLE_JOIN)
+// a frame too short to hold a MIC, in the join RX1 window: the LMIC must
+// drop it without reading outside LMIC.frame. The host build checks array
+// bounds, so a bad read ends the test.
+static void testShortJoinFrame(void) {
+	u1_t buf[4] = { 0x20, 0, 0, 0 };
+
+	for (unsigned n = 1; n <= sizeof buf; ++n) {
+		hal_stub_startLmic();
+		hal_stub_setRadioAutoComplete(1);
+		LMIC_registerEventCb(onEvent_, NULL);
+		hal_stub_setRxFrame(buf, n, 0);
+		s_txComplete = 0;
+		LMIC_startJoining();
+		hal_stub_runUntilStop((u4_t)os_getTime() + 600u * TICKS, &s_txComplete);
+		CHECK(s_txComplete);
+		CHECK(LMIC.devaddr == 0);
+	}
+}
+#endif // !DISABLE_JOIN
+
 int main(void) {
 	testSizes();
 	testLinkAdr();
 	testComplianceCount();
 #if CFG_as923
 	testAs923UplinkDr2();
+#endif
+#if !defined(DISABLE_JOIN)
+	testShortJoinFrame();
 #endif
 
 	if (s_failures == 0)
