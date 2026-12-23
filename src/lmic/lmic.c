@@ -334,6 +334,20 @@ ostime_t LMICcore_rndDelay (u1_t secSpan) {
     return delay;
 }
 
+// The wait after a transmission of airtime ticks, at the duty-cycle rate the
+// network asked for: airtime * 2^globalDutyRate. LMIC.globalDutyAvail is
+// compared by signed difference, so a wait must stay below 2^31 ticks (9.5
+// hours at 16 us per tick). A long frame at rate 14 or 15 can ask for more. Cut
+// that to 10 minutes less than the limit; the margin allows for a txbeg that is
+// earlier than the one the wait was counted from.
+ostime_t LMICcore_globalDutyDelay (ostime_t airtime) {
+    ostime_t const maxDelay = (ostime_t)0x7FFFFFFF - sec2osticks(10 * 60);
+
+    if( airtime > (maxDelay >> LMIC.globalDutyRate) )
+        return maxDelay;
+    return airtime << LMIC.globalDutyRate;
+}
+
 // delay reftime ticks, plus a random interval in [0..secSpan).
 static void txDelay (ostime_t reftime, u1_t secSpan) {
     if (secSpan != 0)
@@ -1627,14 +1641,16 @@ static bit_t processJoinAccept (void) {
 
     u1_t hdr  = LMIC.frame[0];
     u1_t dlen = LMIC.dataLen;
-    u4_t mic  = os_rlsbf4(&LMIC.frame[dlen-4]); // safe before modified by encrypt!
+    u4_t mic  = 0;
+    if (dlen >= 4)
+        mic = os_rlsbf4(&LMIC.frame[dlen-4]);   // safe before modified by encrypt!
     LMIC_EV_VARIABLE(mic);                      // only used by EV().
 
     if( (dlen != LEN_JA && dlen != LEN_JAEXT)
         || (hdr & (HDR_FTYPE|HDR_MAJOR)) != (HDR_FTYPE_JACC|HDR_MAJOR_V1) ) {
         EV(specCond, ERR, (e_.reason = EV::specCond_t::UNEXPECTED_FRAME,
                            e_.eui    = MAIN::CDEV->getEui(),
-                           e_.info   = dlen < 4 ? 0 : mic,
+                           e_.info   = mic,
                            e_.info2  = hdr + (dlen<<8)));
         return processJoinAccept_badframe();
     }
