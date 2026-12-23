@@ -35,6 +35,6 @@ Description:
 
 /// Official ARDUINO LMIC version. Different from LMIC_VERSION_MAJOR etc. because those document the version released by IBM.
 #define	ARDUINO_LMIC_VERSION    \
-    ARDUINO_LMIC_VERSION_CALC(7, 0, 0, 31)  /* 7.0.0-pre31 */
+    ARDUINO_LMIC_VERSION_CALC(7, 0, 0, 32)  /* 7.0.0-pre32 */
 
 #endif /* _lmic_version_h_ */

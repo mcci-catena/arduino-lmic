@@ -601,12 +601,12 @@ fsmDispatch(
         }
 
         case LMIC_COMPLIANCE_FSMSTATE_TESTMODE: {
-            if (LMIC.opmode & OP_TXDATA) {
-                // go back and wait some more.
-                newState = LMIC_COMPLIANCE_FSMSTATE_TXBUSY;
-            }
             if (eventflags_TestAndClear(LMIC_COMPLIANCE_EVENT_DEACTIVATE)) {
                 newState = LMIC_COMPLIANCE_FSMSTATE_INACTIVE;
+            } else if (LMIC.opmode & OP_TXDATA) {
+                // an uplink is pending: go back and wait some more. A
+                // pending echo request keeps its flag until we can send.
+                newState = LMIC_COMPLIANCE_FSMSTATE_TXBUSY;
             } else if (eventflags_TestAndClear(LMIC_COMPLIANCE_EVENT_ECHO_REQUEST)) {
                 newState = LMIC_COMPLIANCE_FSMSTATE_ECHOING;
             } else {
@@ -688,7 +688,7 @@ static void lmicEventCb(
     }
 
     // if it's a EV_JOINED, or a TXCMOMPLETE, we should tell the FSM.
-    if ((UINT32_C(1) << ev) & (EV_JOINED | EV_TXCOMPLETE)) {
+    if ((UINT32_C(1) << ev) & ((UINT32_C(1) << EV_JOINED) | (UINT32_C(1) << EV_TXCOMPLETE))) {
         fsmEvalDeferred();
     }
 }

@@ -9,6 +9,7 @@ LoRaWAN fixes.
 - Class C: `LMIC_enableClassC(1)` while Class C is on no longer turns it off, and `LMIC_enableClassC(0)` turns it off and stops the receiver. Before, the first turned Class C off and the second left it on. A Class C downlink that arrives just after either call is no longer dropped ([#1210](https://github.com/mcci-catena/arduino-lmic/issues/1210)).
 - Class C: an uplink that starts from a receive handler is no longer canceled. Before, a sketch that called `LMIC_setTxData2()` from `EV_RXCOMPLETE` after a Class C downlink got `EV_TXSTART` and then nothing more, and the LMIC sent no further uplinks; a confirmed uplink answered in RX1 by a frame without ACK did the same about once in 150 times ([#1211](https://github.com/mcci-catena/arduino-lmic/issues/1211)).
 - Class C: the receiver listens again after an uplink is abandoned because it is too long for the data rate. Before, it stayed off until the next uplink.
+- Compliance module: an echo request that arrives while an application uplink is pending is answered when the uplink is done. Before, the reply was dropped ([#1214](https://github.com/mcci-catena/arduino-lmic/issues/1214)).
 - A frame of 1 to 3 bytes in a join window no longer makes the LMIC read before the start of `LMIC.frame`. The bytes read were not used ([#1204](https://github.com/mcci-catena/arduino-lmic/issues/1204)).
 
 ## v6.1.0

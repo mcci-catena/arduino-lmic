@@ -75,7 +75,7 @@ CORE_CXX := $(TOP)/src/aes/ideetron/AES-128_V10.cpp
 CORE_OBJS := $(patsubst $(TOP)/%.c,$(BUILD)/core/%.o,$(CORE_C)) \
              $(patsubst $(TOP)/%.cpp,$(BUILD)/core/%.o,$(CORE_CXX))
 
-TESTS := test_ostime_conv test_session_state test_adr_ack_limits test_join_backoff test_devnonce test_join_longrun test_mac_split test_downlink test_accessors test_duty_cycle test_idle_uplink test_raw
+TESTS := test_ostime_conv test_session_state test_adr_ack_limits test_join_backoff test_devnonce test_join_longrun test_mac_split test_downlink test_accessors test_duty_cycle test_idle_uplink test_raw test_compliance
 ifneq ($(CLASS_C),0)
 TESTS += test_class_c
 endif
