@@ -372,6 +372,10 @@ static void syncTime (ostime_t *pTime, ostime_t now, u4_t elapsed) {
 //
 // A time less than an hour old stays as it is: LMICbandplan_nextTx() prefers
 // the channel group that has been free the longest.
+//
+// The hour is also short enough for LMICbandplan_nextTx(), which in EU868 and
+// AS923 compares these times with now + 8 hours: 9 hours is less than 2^31
+// ticks at the fastest tick allowed.
 void LMICcore_syncTimes (ostime_t now) {
     u4_t const elapsed = (u4_t)now - (u4_t)LMIC.syncTime;
 
