@@ -5,6 +5,7 @@
 LoRaWAN fixes.
 
 - DutyCycleReq: rates 14 and 15 no longer overflow the wait between uplinks after a long frame at SF11 or SF12. The wait is now at most 10 minutes less than 2^31 OS ticks, about 9.4 hours at the default tick; [doc/timing.md](doc/timing.md#the-longest-wait-for-dutycyclereq) says when that matters ([#1203](https://github.com/mcci-catena/arduino-lmic/issues/1203)).
+- An uplink queued after a long idle time is no longer held for hours. Before, at the default tick, an uplink queued after 10 to 19 hours of idle time waited up to 9 hours; and in EU868 and AS923 the first uplink after `LMIC_reset()` waited 8 hours if it was queued more than 93 minutes after the reset ([#1206](https://github.com/mcci-catena/arduino-lmic/issues/1206)).
 - A frame of 1 to 3 bytes in a join window no longer makes the LMIC read before the start of `LMIC.frame`. The bytes read were not used ([#1204](https://github.com/mcci-catena/arduino-lmic/issues/1204)).
 
 ## v6.1.0

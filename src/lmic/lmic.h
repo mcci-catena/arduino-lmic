@@ -784,6 +784,7 @@ struct lmic_t {
     u4_t        freq;           ///< most recent frequency, Hz.
 
     ostime_t    globalDutyAvail; ///< time when device can send again
+    ostime_t    syncTime;       ///< last call of LMICcore_syncTimes(); every wait is counted from here or later.
 
     u4_t        netid;        ///< current network id (~0 - none)
     devaddr_t   devaddr;      ///< current device address. Zero means not joined.

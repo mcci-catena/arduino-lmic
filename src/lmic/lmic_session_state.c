@@ -249,6 +249,9 @@ lmic_session_state_result_t LMIC_saveSessionState(
 
 	ostime_t const now = os_getTime();
 
+	// a wait that ended hours ago must not be saved as one to come.
+	LMICcore_syncTimes(now);
+
 	pBuf[OFF_TAG] = LMIC_SESSION_STATE_TAG_V3;
 	pBuf[OFF_SIZE] = LMIC_SESSION_STATE_SIZE;
 	pBuf[OFF_REGION] = CFG_region;
@@ -313,6 +316,9 @@ lmic_session_state_result_t LMIC_restoreSessionState(
 		return LMIC_SESSION_STATE_REGION_MISMATCH;
 
 	ostime_t const now = os_getTime();
+
+	// the waits restored below count from now.
+	LMICcore_syncTimes(now);
 
 	if ((info.joinFlags & LMIC_SESSION_STATE_JOINFLAG_SESSION) == 0) {
 		// no session: the join state only.
