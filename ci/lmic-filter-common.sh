@@ -51,6 +51,7 @@ function _lmic_filter {
 			"avr:compliance-otaa-halconfig.ino" | \
 			"avr:helium-otaa.ino" | \
 			"avr:ttn-otaa-session-sleep.ino" | \
+			"avr:ttn-otaa-network-time.ino" | \
 			"avr:ttn-otaa-feather-us915-dht22.ino")
 				return 1
 				;;

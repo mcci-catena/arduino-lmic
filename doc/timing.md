@@ -97,6 +97,14 @@ At the default tick, a wait reaches this limit in three cases, all at 125 kHz:
 
 The device then sends sooner than the network asked. For example, the shortest SF12 data frame takes 1.155 s, so at rate 15 the network asks for 10.5 hours and the device waits 9.4. The limit changes no other wait.
 
+## The longest time a job can wait
+
+The LMIC keeps time in OS ticks, in a signed 32-bit `ostime_t`, and compares two times by their difference. So `os_setTimedCallback()` can't schedule a job 2<sup>31</sup> ticks or more ahead: such a job looks overdue and runs at once. At the default tick of 16 microseconds the limit is 9.5 hours; at 32,768 ticks per second it is 18.2 hours.
+
+`sec2osticks()` and `ms2osticks()` don't check their results. A value past the limit wraps, and the macros can't report an error. The application must keep its intervals below the limit. To find the limit for a build, use `osticks2ms(INT32_MAX)` for milliseconds, and `INT32_MAX / OSTICKS_PER_SEC` for seconds; the LMIC has no `osticks2sec()`. Use `INT32_MAX`, not `INT_MAX`, because `int` has 16 bits on AVR.
+
+To send less often than the limit allows, keep the long interval in the application, for example with `millis()` or a real-time clock, and call `LMIC_setTxData2()` when it ends.
+
 ## Interrupts and Arduino system timing
 
 The IBM LMIC used as the basis for this code disables interrupts while the radio driver is active, to prevent reentrancy via `radio_irq_handler()` at unexpected moments. It uses `os_getTime()`, and assumes that `os_getTime()` still works when interrupts were disabled. This causes problems on Arduino platforms. Most board support packages use interrupts to advance `millis()` and `micros()`, and with these BSPs, `millis()` and `micros()` return incorrect values while interrupts are disabled. Although some BSPs (like the ones provided by MCCI) provide real time correctly while interrupts are disabled, this is not portable. It's not practical to make such changes in every BSP.

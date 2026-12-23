@@ -245,6 +245,7 @@ LMIC_BEGIN_DECLS
 // internal APIs
 ostime_t LMICcore_rndDelay(u1_t secSpan);
 ostime_t LMICcore_globalDutyDelay(ostime_t airtime);
+void LMICcore_syncTimes(ostime_t now);
 void LMICcore_setDrJoin(u1_t reason, u1_t dr);
 ostime_t LMICcore_adjustForDrift(ostime_t delay, ostime_t hsym, rxsyms_t rxsyms_in);
 
