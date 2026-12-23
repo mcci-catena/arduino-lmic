@@ -348,8 +348,49 @@ ostime_t LMICcore_globalDutyDelay (ostime_t airtime) {
     return airtime << LMIC.globalDutyRate;
 }
 
+// if *pTime has passed, bring it to within an hour of now. elapsed is the time
+// since LMIC.syncTime.
+static void syncTime (ostime_t *pTime, ostime_t now, u4_t elapsed) {
+    ostime_t const maxAge = sec2osticks(60 * 60);
+    ostime_t const wait = (ostime_t)((u4_t)*pTime - (u4_t)LMIC.syncTime);
+
+    if( wait > 0 && elapsed < (u4_t)wait )
+        return;     // still to come.
+    if( elapsed > (u4_t)maxAge || now - *pTime > maxAge )
+        *pTime = now - maxAge;
+}
+
+// Keep the times that say when we may send from going stale (#1206). They are
+// compared by signed difference, so a time more than 2^31 ticks ago (9.5 hours
+// at 16 us per tick) looks like one to come, and would hold up an uplink for
+// hours. Call this before using them, and before setting one to a time to come.
+//
+// The time since the last call is unsigned, so this is exact if that is less
+// than 2^32 ticks. After a longer time with no call, a wait that has ended can
+// seem to go on, but for no longer than it was at the last call. So nothing
+// needs to run while the device is idle or asleep.
+//
+// A time less than an hour old stays as it is: LMICbandplan_nextTx() prefers
+// the channel group that has been free the longest.
+//
+// The hour is also short enough for LMICbandplan_nextTx(), which in EU868 and
+// AS923 compares these times with now + 8 hours: 9 hours is less than 2^31
+// ticks at the fastest tick allowed.
+void LMICcore_syncTimes (ostime_t now) {
+    u4_t const elapsed = (u4_t)now - (u4_t)LMIC.syncTime;
+
+    syncTime(&LMIC.globalDutyAvail, now, elapsed);
+    syncTime(&LMIC.txend, now, elapsed);
+#if CFG_LMIC_EU_like
+    for( u1_t g = 0; g < MAX_BANDS; ++g )
+        syncTime(&LMIC.bands[g].avail, now, elapsed);
+#endif
+    LMIC.syncTime = now;
+}
+
 // delay reftime ticks, plus a random interval in [0..secSpan).
 static void txDelay (ostime_t reftime, u1_t secSpan) {
+    LMICcore_syncTimes(os_getTime());
     if (secSpan != 0)
         reftime += LMICcore_rndDelay(secSpan);
     if( LMIC.globalDutyRate == 0  ||  (reftime - LMIC.globalDutyAvail) > 0 ) {
@@ -2272,6 +2313,7 @@ bit_t LMIC_startJoining (void) {
         // the first attempt after power-up or after a join is T0 of
         // the retransmission back-off; later calls keep it running.
         LMICcore_joinBackoff_start(os_getTime());
+        LMICcore_syncTimes(os_getTime());
         // There should be no TX/RX going on
         // ASSERT((LMIC.opmode & (OP_POLL|OP_TXRXPEND)) == 0);
         LMIC.opmode &= ~OP_POLL;
@@ -2752,6 +2794,8 @@ static void engineUpdate_inner (void) {
     ostime_t now    = os_getTime();
     ostime_t txbeg  = 0;
 
+    LMICcore_syncTimes(now);
+
 #if !defined(DISABLE_BEACONS)
     ostime_t rxtime = 0;
 
@@ -3014,6 +3058,10 @@ void LMIC_reset (void) {
 
     if (! LMIC.devNonceSet)
         newDevNonceSequence(os_getRndU2());
+
+    // the waits set below and later count from now. Nothing compares
+    // globalDutyAvail until something has set it.
+    LMIC.syncTime     =  os_getTime();
 
     // LMIC.devaddr      =  0;      // true from os_clearMem().
     LMIC.opmode       =  OP_NONE;
