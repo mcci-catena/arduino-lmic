@@ -16,6 +16,7 @@
 #	make REGION=us915
 #	make all-regions   run the tests for every region
 #	make CLASS_B=1     build with LMIC_ENABLE_class_b=1 (works with the above)
+#	make CLASS_C=1     build with LMIC_ENABLE_class_c=1, and add test_class_c
 #	make clean
 #
 #	Needs gcc and g++ on the host. The whole core is compiled with the
@@ -42,6 +43,12 @@ ifneq ($(CLASS_B),0)
 BUILD := build/$(REGION)-classb
 DEFS += -DLMIC_ENABLE_class_b=1
 endif
+# Class C is off by default too; CLASS_C=1 compiles it in and adds its test.
+CLASS_C ?= 0
+ifneq ($(CLASS_C),0)
+BUILD := $(BUILD)-classc
+DEFS += -DLMIC_ENABLE_class_c=1
+endif
 INCS := -I. -I$(TOP)/src/lmic -I$(TOP)/src/hal -I$(TOP)/src -I$(TOP)/src/aes -I$(TOP)/src/se -I$(TOP)/src/se/i
 
 # -MMD -MP: each object gets a .d file listing the headers it read, so a
@@ -64,6 +71,9 @@ CORE_OBJS := $(patsubst $(TOP)/%.c,$(BUILD)/core/%.o,$(CORE_C)) \
              $(patsubst $(TOP)/%.cpp,$(BUILD)/core/%.o,$(CORE_CXX))
 
 TESTS := test_session_state test_adr_ack_limits test_join_backoff test_devnonce test_join_longrun test_downlink test_accessors test_duty_cycle test_idle_uplink test_raw
+ifneq ($(CLASS_C),0)
+TESTS += test_class_c
+endif
 TEST_BINS := $(patsubst %,$(BUILD)/%,$(TESTS))
 
 .PHONY: all test all-regions clean
