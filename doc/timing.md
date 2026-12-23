@@ -83,6 +83,20 @@ For a variety of reasons, the LMIC normally ignores clock errors greater than 40
 
 This clock error is not reset by `LMIC_reset()`.
 
+## The longest wait for DutyCycleReq
+
+A network can send DutyCycleReq to limit how often a device transmits. At rate *n*, the LMIC waits 2<sup>*n*</sup> times the airtime of each uplink before the next one.
+
+The LMIC compares times by signed 32-bit difference, so it can't hold a wait of 2<sup>31</sup> OS ticks or more. It cuts a longer wait to 10 minutes less than that: about 9.4 hours at the default tick of 16 us, and longer with a slower tick.
+
+At the default tick, a wait reaches this limit in three cases, all at 125 kHz:
+
+- rate 15 and SF12, at any length;
+- rate 15 and SF11, with 24 bytes of application data or more;
+- rate 14 and SF12, with 28 bytes of application data or more.
+
+The device then sends sooner than the network asked. For example, the shortest SF12 data frame takes 1.155 s, so at rate 15 the network asks for 10.5 hours and the device waits 9.4. The limit changes no other wait.
+
 ## Interrupts and Arduino system timing
 
 The IBM LMIC used as the basis for this code disables interrupts while the radio driver is active, to prevent reentrancy via `radio_irq_handler()` at unexpected moments. It uses `os_getTime()`, and assumes that `os_getTime()` still works when interrupts were disabled. This causes problems on Arduino platforms. Most board support packages use interrupts to advance `millis()` and `micros()`, and with these BSPs, `millis()` and `micros()` return incorrect values while interrupts are disabled. Although some BSPs (like the ones provided by MCCI) provide real time correctly while interrupts are disabled, this is not portable. It's not practical to make such changes in every BSP.

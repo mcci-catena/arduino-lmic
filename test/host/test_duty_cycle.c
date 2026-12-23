@@ -4,7 +4,8 @@ Module:  test_duty_cycle.c
 
 Function:
 	Host unit tests for DutyCycleReq: the wait between uplinks at every
-	rate, at a slow and a fast data rate.
+	rate, at a slow and a fast data rate; and a save and restore of the
+	session state with the longest wait pending.
 
 Copyright and License:
 	See LICENSE file accompanying this project.
@@ -17,8 +18,10 @@ Description:
 	with hal_stub.c in place of the Arduino HAL. Times are summed in 64
 	bits from short steps, because the longest wait the network can ask
 	for is more than a signed 32-bit os time can hold. The LMIC cuts such
-	a wait short; the test allows it 15 minutes less than 2^31 ticks.
-	Exit status is the number of failed checks.
+	a wait short; the test allows it 15 minutes less than 2^31 ticks. In
+	US915 and AS923 no wait here is that long, so the tests there check
+	that the limit changes nothing. Exit status is the number of failed
+	checks.
 
 */
 
@@ -26,6 +29,7 @@ Description:
 #include "lmic.h"
 #include "lmic_bandplan.h"
 #include "lmic_aes_api.h"
+#include "lmic_session_state.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -41,6 +45,7 @@ static int s_failures;
 
 #define TICKS	((u4_t) LMIC_OSTICKS_PER_SEC)
 #define STEP	(1800u * TICKS)
+#define LIMIT	((UINT64_C(1) << 31) - 15 * 60 * (uint64_t)TICKS)
 
 enum { DEVADDR = 0x26011234, LEN_HDR = 8, LEN_MIC = 4 };
 
@@ -108,9 +113,9 @@ static void armDutyCycleReq(u1_t rate) {
 	hal_stub_setRxFrame(buf, sizeof buf, 0);
 }
 
-// send one uplink and run until it's done, for at most 3 days.
-static void uplink(void) {
-	static const u1_t data[1] = { 0x55 };
+// send one uplink of nData bytes and run until it's done, for at most 3 days.
+static void uplink(u1_t nData) {
+	static const u1_t data[MAX_LEN_PAYLOAD] = { 0x55 };
 	uint64_t const tEnd = now64() + (uint64_t)3 * 86400u * TICKS;
 
 	// a MAC answer goes out in an uplink of its own; let it finish.
@@ -118,37 +123,69 @@ static void uplink(void) {
 		hal_stub_runUntil((u4_t)os_getTime() + TICKS);
 
 	s_txComplete = 0;
-	CHECK(LMIC_setTxData2(1, (xref2u1_t)data, sizeof data, 0) == 0);
+	CHECK(LMIC_setTxData2(1, (xref2u1_t)data, nData, 0) == 0);
 	while (! s_txComplete && now64() < tEnd)
 		hal_stub_runUntilStop((u4_t)os_getTime() + STEP, &s_txComplete);
 	CHECK(s_txComplete);
 }
 
-static void testRate(dr_t dr, u1_t rate) {
+// the longest payload at a data rate.
+static u1_t maxPayload(dr_t dr) {
+	unsigned const frame = LMICbandplan_maxFrameLen(dr);
+
+	return (u1_t)((frame < MAX_LEN_FRAME ? frame : MAX_LEN_FRAME) - LEN_HDR - 1 - LEN_MIC);
+}
+
+// set the rate, then send an uplink that the next one must wait for.
+// Returns the wait that the network asked for.
+static uint64_t startWait(dr_t dr, u1_t rate, u1_t nData) {
 	startSession(dr);
 	armDutyCycleReq(rate);
-	uplink();
+	uplink(nData);
 	CHECK(LMIC.globalDutyRate == rate);
-	uplink();
-	uint64_t const t0 = s_txStart;
-	uint64_t const asked = (uint64_t)s_airtime << rate;
-	uint64_t const limit = (UINT64_C(1) << 31) - 15 * 60 * (uint64_t)TICKS;
-	uint64_t const need = asked < limit ? asked : limit;
-	uplink();
-	uint64_t const wait = s_txStart - t0;
+	uplink(nData);
+	return (uint64_t)s_airtime << rate;
+}
+
+static void checkWait(const char *pWhat, dr_t dr, u1_t rate, uint64_t wait, uint64_t asked) {
+	uint64_t const need = asked < LIMIT ? asked : LIMIT;
 
 	// EV_TXSTART comes a little before or after the time the LMIC planned.
-	if (wait + TICKS / 10 < need) {
+	// At high rates nothing else sets the wait, so it has an upper limit
+	// too; allow a minute.
+	if (wait + TICKS / 10 < need || (rate >= 11 && wait > asked + 60u * TICKS)) {
 		++s_failures;
-		printf("FAIL DR%u rate %u: waited %.0f s, need %.0f s\n",
-			dr, rate, (double)wait / TICKS, (double)need / TICKS);
+		printf("FAIL %s DR%u rate %u: waited %.0f s; asked %.0f s, limit %.0f s\n",
+			pWhat, dr, rate, (double)wait / TICKS,
+			(double)asked / TICKS, (double)LIMIT / TICKS);
 	}
-	// at high rates nothing else sets the wait; allow a minute.
-	if (rate >= 11 && wait > asked + 60u * TICKS) {
-		++s_failures;
-		printf("FAIL DR%u rate %u: waited %.0f s, need only %.0f s\n",
-			dr, rate, (double)wait / TICKS, (double)asked / TICKS);
-	}
+}
+
+static void testRate(dr_t dr, u1_t rate, u1_t nData) {
+	uint64_t const asked = startWait(dr, rate, nData);
+	uint64_t const t0 = s_txStart;
+
+	uplink(nData);
+	checkWait("wait", dr, rate, s_txStart - t0, asked);
+}
+
+// save the state with a wait pending, reset, restore, and send.
+static void testRestore(dr_t dr, u1_t rate) {
+	u1_t blob[LMIC_SESSION_STATE_SIZE];
+	uint64_t const asked = startWait(dr, rate, 1);
+	uint64_t const t0 = s_txStart;
+
+	// let the transaction finish, then save.
+	while ((LMIC.opmode & OP_TXRXPEND) != 0)
+		hal_stub_runUntil((u4_t)os_getTime() + TICKS);
+	uint64_t const before = now64() - t0;
+	CHECK(LMIC_saveSessionState(blob, sizeof blob, NULL, 0) == LMIC_SESSION_STATE_OK);
+
+	startSession(dr);
+	CHECK(LMIC_restoreSessionState(blob, sizeof blob) == LMIC_SESSION_STATE_OK);
+	uint64_t const t1 = now64();
+	uplink(1);
+	checkWait("restored wait", dr, rate, before + (s_txStart - t1), asked);
 }
 
 int main(void) {
@@ -164,9 +201,34 @@ int main(void) {
 #endif
 
 	for (u1_t rate = 0; rate < 16; ++rate) {
-		testRate(drSlow, rate);
-		testRate(drFast, rate);
+		testRate(drSlow, rate, 1);
+		testRate(drFast, rate, 1);
 	}
+
+	// the longest frames, at the rates that can reach the limit.
+	for (u1_t rate = 13; rate < 16; ++rate) {
+		testRate(drSlow, rate, maxPayload(drSlow));
+		testRate(drSlow + 1, rate, maxPayload(drSlow + 1));
+	}
+
+#if LMIC_OSTICKS_PER_SEC == 62500
+	// be sure that the waits above fall on both sides of the limit. A
+	// slower tick has a higher limit.
+	CHECK(startWait(drFast, 15, 1) < LIMIT);
+# if CFG_as923 || defined(CFG_us915)
+	CHECK(startWait(drSlow, 15, maxPayload(drSlow)) < LIMIT);
+# else
+	CHECK(startWait(drSlow, 15, 1) > LIMIT);
+	CHECK(startWait(drSlow, 14, 1) < LIMIT);
+# endif
+# if CFG_eu868
+	CHECK(startWait(drSlow, 14, maxPayload(drSlow)) > LIMIT);
+	CHECK(startWait(drSlow + 1, 15, maxPayload(drSlow + 1)) > LIMIT);
+# endif
+#endif // 16 us tick
+
+	testRestore(drSlow, 14);
+	testRestore(drSlow, 15);
 
 	if (s_failures == 0)
 		printf("test_duty_cycle: all passed\n");
