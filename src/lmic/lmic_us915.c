@@ -224,7 +224,7 @@ void LMICus915_updateTx(ostime_t txbeg) {
         // Update global duty cycle stats
         if (LMIC.globalDutyRate != 0) {
                 ostime_t airtime = calcAirTime(LMIC.rps, LMIC.dataLen);
-                LMIC.globalDutyAvail = txbeg + (airtime << LMIC.globalDutyRate);
+                LMIC.globalDutyAvail = txbeg + LMICcore_globalDutyDelay(airtime);
         }
 }
 

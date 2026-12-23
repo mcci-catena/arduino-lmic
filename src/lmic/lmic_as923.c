@@ -500,7 +500,7 @@ LMICas923_updateTx(ostime_t txbeg) {
         band->avail = txbeg + airtime * band->txcap;
         dwellDelay = globalDutyDelay = 0;
         if (LMIC.globalDutyRate != 0) {
-                globalDutyDelay = (airtime << LMIC.globalDutyRate);
+                globalDutyDelay = LMICcore_globalDutyDelay(airtime);
         }
         if (LMICas923_getUplinkDwellBit(LMIC.txParam)) {
                 dwellDelay = AS923_UPLINK_DWELL_TIME_osticks;
