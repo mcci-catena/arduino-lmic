@@ -93,6 +93,7 @@ enum {
 	SX127X_OPMODE_MASK = 0x07,
 	SX127X_OPMODE_STANDBY = 0x01,
 	SX127X_OPMODE_TX = 0x03,
+	SX127X_OPMODE_RX_CONTINUOUS = 0x05,
 	SX127X_OPMODE_RX_SINGLE = 0x06,
 	SX127X_IRQ_LORA_TXDONE = 0x08,
 	SX127X_IRQ_LORA_RXTOUT = 0x80,
@@ -123,6 +124,8 @@ static u4_t s_radioDoneAt;
 // FIFO reads have got to.
 static u1_t s_rxFrame[256];
 static unsigned s_rxFrameLen;
+static u4_t s_rxFrameTicks;		// how long an armed frame lasts; 0: RX_TIMEOUT_MS
+static bit_t s_rxContinuous;		// the radio is in LoRa continuous receive
 static int s_rxFrameSkip = -1;		// receives to let time out first; -1: none armed
 static unsigned s_fifoNext, s_fifoLen;
 
@@ -144,6 +147,28 @@ void hal_stub_injectDownlink(const u1_t *pFrame, u1_t nFrame) {
 	hal_stub_setRxFrame(pFrame, nFrame, 0);
 }
 
+void hal_stub_setRxFrameTicks(u4_t ticks) {
+	s_rxFrameTicks = ticks;
+}
+
+bit_t hal_stub_isRxContinuous(void) {
+	return s_rxContinuous;
+}
+
+bit_t hal_stub_deliverRxContinuous(const u1_t *pFrame, unsigned nFrame) {
+	if (! s_rxContinuous)
+		return 0;
+	if (nFrame > sizeof s_rxFrame)
+		nFrame = sizeof s_rxFrame;
+	memcpy(s_rxFrame, pFrame, nFrame);
+	s_regs[SX127X_LORARegRxNbBytes] = (u1_t)nFrame;
+	s_fifoNext = 0;
+	s_fifoLen = nFrame;
+	s_regs[SX127X_LORARegIrqFlags] = SX127X_IRQ_LORA_RXDONE;
+	radio_irq_handler_v2(0, (ostime_t)s_ticks);
+	return 1;
+}
+
 u4_t hal_stub_radioTicksUntilEvent(void) {
 	if (s_radioPending == STUB_RADIO_IDLE)
 		return HAL_STUB_RADIO_IDLE;
@@ -153,6 +178,8 @@ u4_t hal_stub_radioTicksUntilEvent(void) {
 
 // a write to RegOpMode: start the simulated transmit or receive.
 static void radioOpMode(u1_t v) {
+	s_rxContinuous = s_radioAuto && (v & SX127X_OPMODE_LORA) != 0 &&
+			 (v & SX127X_OPMODE_MASK) == SX127X_OPMODE_RX_CONTINUOUS;
 	if (! s_radioAuto || (v & SX127X_OPMODE_LORA) == 0) {
 		s_radioPending = STUB_RADIO_IDLE;
 		return;
@@ -165,6 +192,8 @@ static void radioOpMode(u1_t v) {
 	case SX127X_OPMODE_RX_SINGLE:
 		s_radioPending = STUB_RADIO_RX;
 		s_radioDoneAt = s_ticks + (u4_t)ms2osticks(RX_TIMEOUT_MS);
+		if (s_rxFrameSkip == 0 && s_rxFrameTicks != 0)
+			s_radioDoneAt = s_ticks + s_rxFrameTicks;
 		break;
 	default:
 		s_radioPending = STUB_RADIO_IDLE;
@@ -345,6 +374,28 @@ void hal_stub_runUntilStop(u4_t untilTick, const volatile int *pStop) {
 				// one more tick) would spin here; real time moves
 				// on, so move the clock one tick.
 				if (++nStill > 4) {
+					if (s_rxContinuous) {
+						// the scheduler reports 0 for as long as the
+						// radio listens; find the next timed job
+						// and go there, or to the end.
+						u4_t const left = untilTick - s_ticks;
+						u4_t lo = 1, hi = left;	// first d with a job due within d ticks
+
+						if (! os_queryTimeCriticalJobs((ostime_t)left)) {
+							s_ticks = untilTick;
+							return;
+						}
+						while (lo < hi) {
+							u4_t const mid = lo + (hi - lo) / 2;
+							if (os_queryTimeCriticalJobs((ostime_t)mid))
+								hi = mid;
+							else
+								lo = mid + 1;
+						}
+						s_ticks += lo > 1 ? lo - 1 : 1;
+						nStill = 0;
+						continue;
+					}
 					++s_ticks;
 					nStill = 0;
 					if ((s4_t)(untilTick - s_ticks) <= 0)
