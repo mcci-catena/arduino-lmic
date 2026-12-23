@@ -121,6 +121,8 @@ jobs:
         run: make -C test/host all-regions
       - name: Build and run for every region with Class B compiled in
         run: make -C test/host all-regions CLASS_B=1
+      - name: Host tests, Class C compiled in
+        run: make -C test/host all-regions CLASS_C=1
 
   # The one check the branch rulesets require. It passes only when every
   # matrix job and the host tests passed, so the rulesets need not list the
